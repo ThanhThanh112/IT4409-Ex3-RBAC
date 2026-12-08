@@ -27,7 +27,7 @@ const ROLES = [
 ];
 
 const USERS = [
-  { email: "thanhvt2416610@sis.hust.edu.vn", fullName: "Vũ Tiến Thành", phone: "+84999999999", password: "Admin@2026", roles: ["super-admin"] },
+  { email: "thanh.vt2416610@sis.hust.edu.vn", fullName: "Vũ Tiến Thành", phone: "+84999999999", password: "Admin@2026", roles: ["super-admin"] },
   { email: "hung.pm2416505@sis.hust.edu.vn", fullName: "Phạm Mạnh Hùng", phone: "+8499999999", password: "Manager@2026", roles: ["user-manager"] },
   { email: "binh.vh202416137@sis.hust.edu.vn", fullName: "Vũ Hoà Bình", phone: null, password: "Auditor@2026", roles: ["auditor"] },
   { email: "cuong.dd235283@sis.hust.edu.vn", fullName: "Đỗ Đức Cường", phone: null, password: "Member@2026", roles: ["member"] },
