@@ -4,9 +4,7 @@ const { authenticate, requirePermission } = require("../middleware/auth");
 
 const router = express.Router();
 
-router.use(authenticate);
-
-router.get("/", requirePermission("roles:read"), async (req, res) => {
+router.get("/", authenticate, requirePermission("permissions:read"), async (req, res) => {
   const filter = {};
   if (req.query.resource) filter.resource = String(req.query.resource);
   const items = await Permission.find(filter).sort({ resource: 1, code: 1 });

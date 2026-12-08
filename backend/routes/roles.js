@@ -11,8 +11,6 @@ const {
 
 const router = express.Router();
 
-router.use(authenticate);
-
 // Số người dùng (chưa bị xóa) đang mang role
 const countUsers = (roleId) => User.countDocuments({ roles: roleId, status: { $ne: "deleted" } });
 
@@ -35,7 +33,7 @@ async function loadRole(req, res, next) {
   next();
 }
 
-router.get("/", requirePermission("roles:read"), async (req, res) => {
+router.get("/", authenticate, requirePermission("roles:read"), async (req, res) => {
   const q = req.query;
   const details = [];
   const { page, limit } = parsePaging(q, details);
@@ -54,15 +52,16 @@ router.get("/", requirePermission("roles:read"), async (req, res) => {
   res.json({ data, meta: pageMeta(page, limit, totalItems) });
 });
 
-router.post("/", requirePermission("roles:create"), async (req, res) => {
+router.post("/", authenticate, requirePermission("roles:create"), async (req, res) => {
   const body = req.body || {};
   const details = notAllowedFields(body, ["code", "name", "description", "permissions"]);
   if (typeof body.code !== "string" || !body.code.trim()) details.push(detail("code", "REQUIRED", "code không được để trống."));
   if (typeof body.name !== "string" || !body.name.trim()) details.push(detail("name", "REQUIRED", "name không được để trống."));
   if (details.length) return fail(res, 400, "VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ.", details);
-  const permissions = [...new Set(body.permissions || [])];
-  const bad = await checkPermissionList(permissions);
+  const { permissions: requestedPermissions = [] } = body;
+  const bad = await checkPermissionList(requestedPermissions);
   if (bad) return fail(res, bad.status, bad.code, "Danh sách quyền không hợp lệ.", bad.details);
+  const permissions = [...new Set(requestedPermissions)];
   const missing = missingPermissions(permissions, req.permissions);
   if (missing.length)
     return fail(res, 403, "PRIVILEGE_ESCALATION", `Không thể cấp quyền bạn không có: ${missing.join(", ")}.`);
@@ -77,11 +76,11 @@ router.post("/", requirePermission("roles:create"), async (req, res) => {
   res.status(201).location(`${req.baseUrl}/${role._id}`).json(roleView(role, 0));
 });
 
-router.get("/:roleId", requirePermission("roles:read"), loadRole, async (req, res) => {
+router.get("/:roleId", authenticate, requirePermission("roles:read"), loadRole, async (req, res) => {
   res.json(roleView(req.role, await countUsers(req.role._id)));
 });
 
-router.patch("/:roleId", requirePermission("roles:update"), loadRole, async (req, res) => {
+router.patch("/:roleId", authenticate, requirePermission("roles:update"), loadRole, async (req, res) => {
   const body = req.body || {};
   const notAllowed = notAllowedFields(body, ["name", "description"]);
   if (notAllowed.length) return fail(res, 400, "FIELD_NOT_ALLOWED", "Có trường không được phép cập nhật.", notAllowed);
@@ -90,14 +89,14 @@ router.patch("/:roleId", requirePermission("roles:update"), loadRole, async (req
   res.json(roleView(req.role, await countUsers(req.role._id)));
 });
 
-router.delete("/:roleId", requirePermission("roles:delete"), loadRole, async (req, res) => {
+router.delete("/:roleId", authenticate, requirePermission("roles:delete"), loadRole, async (req, res) => {
   if (req.role.isSystem) return fail(res, 409, "SYSTEM_ROLE_PROTECTED", "Không thể xóa vai trò hệ thống.");
   if ((await countUsers(req.role._id)) > 0) return fail(res, 409, "ROLE_IN_USE", "Vai trò đang được gán cho người dùng.");
   await req.role.deleteOne();
   res.status(204).end();
 });
 
-router.get("/:roleId/permissions", requirePermission("roles:read"), loadRole, async (req, res) => {
+router.get("/:roleId/permissions", authenticate, requirePermission("roles:read"), loadRole, async (req, res) => {
   const items = await Permission.find({ code: { $in: req.role.permissions } }).sort({ resource: 1, code: 1 });
   res.json({
     data: items.map((p) => ({ code: p.code, resource: p.resource, action: p.action, description: p.description })),
@@ -105,7 +104,7 @@ router.get("/:roleId/permissions", requirePermission("roles:read"), loadRole, as
   });
 });
 
-router.put("/:roleId/permissions", requirePermission("roles:update"), loadRole, async (req, res) => {
+router.put("/:roleId/permissions", authenticate, requirePermission("roles:update"), loadRole, async (req, res) => {
   const body = req.body || {};
   const bad = await checkPermissionList(body.permissions);
   if (bad) return fail(res, bad.status, bad.code, "Danh sách quyền không hợp lệ.", bad.details);

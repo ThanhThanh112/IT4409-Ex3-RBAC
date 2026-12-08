@@ -9,8 +9,6 @@ escapeRegex, pageMeta, userView, roleSummary } = require("../utils/http");
 
 const router = express.Router();
 
-router.use(authenticate); // mọi endpoint dưới đây đều cần đăng nhập
-
 // Middleware nạp user theo :userId (bỏ qua user đã xóa mềm)
 async function loadUser(req, res, next) {
   const { userId } = req.params;
@@ -30,7 +28,7 @@ async function loadRole(req, res, next) {
   next();
 }
 
-router.get("/", requirePermission("users:read"), async (req, res) => {
+router.get("/", authenticate, requirePermission("users:read"), async (req, res) => {
   const q = req.query;
   const details = [];
   const { page, limit } = parsePaging(q, details);
@@ -57,7 +55,7 @@ router.get("/", requirePermission("users:read"), async (req, res) => {
 
 const PASSWORD_RE = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
 
-router.post("/", requirePermission("users:create"), async (req, res) => {
+router.post("/", authenticate, requirePermission("users:create"), async (req, res) => {
   const body = req.body || {};
   // 1. Allow-list: chỉ nhận các trường này
   const details = notAllowedFields(body, ["email", "fullName", "phone", "password", "roleIds"]);
@@ -94,9 +92,9 @@ router.post("/", requirePermission("users:create"), async (req, res) => {
   res.status(201).location(`${req.baseUrl}/${user._id}`).json(userView(user));
 });
 
-router.get("/:userId", requirePermission("users:read"), loadUser, (req, res) => res.json(userView(req.target)));
+router.get("/:userId", authenticate, requirePermission("users:read"), loadUser, (req, res) => res.json(userView(req.target)));
 
-router.patch("/:userId", requirePermission("users:update"), loadUser, async (req, res) => {
+router.patch("/:userId", authenticate, requirePermission("users:update"), loadUser, async (req, res) => {
   const body = req.body || {};
   const user = req.target;
   const notAllowed = notAllowedFields(body, ["fullName", "phone", "email", "status"]);
@@ -119,7 +117,7 @@ router.patch("/:userId", requirePermission("users:update"), loadUser, async (req
   res.json(userView(user));
 });
 
-router.delete("/:userId", requirePermission("users:delete"), loadUser, async (req, res) => {
+router.delete("/:userId", authenticate, requirePermission("users:delete"), loadUser, async (req, res) => {
   const user = req.target;
   if (String(user._id) === String(req.user._id))
     return fail(res, 403, "SELF_ACTION_FORBIDDEN", "Bạn không thể tự xóa tài khoản của mình.");
@@ -130,9 +128,12 @@ router.delete("/:userId", requirePermission("users:delete"), loadUser, async (re
   res.status(204).end();
 });
 
-router.get("/:userId/roles", requirePermission("users:read"), loadUser, (req, res) => res.json(req.target.roles.map(roleSummary)));
+router.get("/:userId/roles", authenticate, requirePermission("users:read"), loadUser, (req, res) => {
+  const data = req.target.roles.map(roleSummary);
+  res.json({ data, meta: { totalItems: data.length } });
+});
 
-router.put("/:userId/roles/:roleId", requirePermission("roles:assign"), loadUser, loadRole, async (req, res) => {
+router.put("/:userId/roles/:roleId", authenticate, requirePermission("roles:assign"), loadUser, loadRole, async (req, res) => {
   const missing = missingPermissions(req.role.permissions, req.permissions);
   if (missing.length)
     return fail(res, 403, "PRIVILEGE_ESCALATION", `Không thể gán role '${req.role.code}' vì bạn không có quyền: ${missing.join(", ")}.`);
@@ -140,7 +141,7 @@ router.put("/:userId/roles/:roleId", requirePermission("roles:assign"), loadUser
   res.status(204).end();
 });
 
-router.delete("/:userId/roles/:roleId", requirePermission("roles:assign"), loadUser, loadRole, async (req, res) => {
+router.delete("/:userId/roles/:roleId", authenticate, requirePermission("roles:assign"), loadUser, loadRole, async (req, res) => {
   if (String(req.target._id) === String(req.user._id))
     return fail(res, 403, "SELF_ACTION_FORBIDDEN", "Bạn không thể tự gỡ vai trò của mình.");
   const missing = missingPermissions(req.role.permissions, req.permissions);
