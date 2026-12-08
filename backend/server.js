@@ -36,6 +36,7 @@ app.use((err, req, res, next) => {
     return fail(res, 400, "VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ.", details);
   }
   if (err.code === 11000) {
+    const field = Object.keys(err.keyPattern ?? {})[0];
     if (field === "email") return fail(res, 409, "EMAIL_ALREADY_EXISTS", "Email đã tồn tại.");
     if (field === "code") return fail(res, 409, "ROLE_CODE_EXISTS", "Mã role đã tồn tại.");
     return fail(res, 409, "CONFLICT", "Dữ liệu bị trùng.");
