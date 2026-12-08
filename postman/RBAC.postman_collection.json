@@ -1,0 +1,1658 @@
+{
+  "info": {
+    "name": "RBAC - Test cases bat buoc T01-T19",
+    "description": "# RBAC · Bộ test bắt buộc T01–T19\n\n## Chạy bằng Postman\n\n1. Import file collection này. Dùng database thử có dữ liệu seed và bốn tài khoản hoạt động giữ các vai trò super-admin, user-manager, auditor, member.\n2. Trong Variables, đặt baseUrl thành địa chỉ API, ví dụ http://localhost:3001/api/v1 hoặc URL Render kèm /api/v1. Điền các cặp adminEmail/adminPassword, managerEmail/managerPassword, auditorEmail/auditorPassword và memberEmail/memberPassword bằng thông tin tài khoản thử. Nên điền ở giá trị local hoặc môi trường riêng trong Postman.\n3. Chạy toàn bộ collection một lượt bằng Run collection để các bước chạy theo thứ tự. Phần Chuẩn bị sẽ lấy bốn Bearer token, đọc ID vai trò, xác định user-manager và tạo tài khoản A.\n4. Xem Test Results để đối chiếu status, mã lỗi và nội dung phản hồi. Phần Checklist giao diện ghi các bước cần thực hiện riêng trên trình duyệt.\n\nBộ test tạo hai tài khoản thử, gán và gỡ vai trò, gọi thử tự khóa tài khoản user-manager thử, rồi xóa mềm các bản ghi do bộ test tạo. Chạy với dữ liệu và tài khoản dành cho kiểm thử. Mỗi lượt dùng email fixture mới.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "item": [
+    {
+      "name": "00 · Chuẩn bị tokens và dữ liệu thử",
+      "item": [
+        {
+          "name": "S01 · Lấy token super-admin",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/tokens",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginPayload}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Điền adminEmail và adminPassword bằng tài khoản thử có vai trò super-admin. Runner dừng nếu bước đăng nhập này thất bại."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const keys = [\"adminToken\",\"managerToken\",\"auditorToken\",\"memberToken\",\"managerId\",\"superAdminRoleId\",\"managerRoleId\",\"auditorRoleId\",\"memberRoleId\",\"caseRunId\",\"caseTargetEmail\",\"caseAEmail\",\"casePassword\",\"caseAId\",\"caseAToken\",\"caseTargetId\",\"caseTargetBeforePatch\"];",
+                  "for (const key of keys) pm.collectionVariables.set(key, \"\");",
+                  "const runId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);",
+                  "pm.collectionVariables.set(\"caseRunId\", runId);",
+                  "pm.collectionVariables.set(\"caseTargetEmail\", \"rbac-target-\" + runId + \"@example.test\");",
+                  "pm.collectionVariables.set(\"caseAEmail\", \"rbac-nguyen-a-\" + runId + \"@example.test\");",
+                  "pm.collectionVariables.set(\"casePassword\", \"Rbac@9-\" + runId);",
+                  "",
+                  "pm.variables.set(\"loginPayload\", JSON.stringify({",
+                  "  grantType: \"password\",",
+                  "  email: pm.variables.get(\"adminEmail\"),",
+                  "  password: pm.variables.get(\"adminPassword\")",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Đăng nhập thành công và lưu Bearer token\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.tokenType).to.equal(\"Bearer\");",
+                  "  pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
+                  "  pm.collectionVariables.set(\"adminToken\", data.accessToken);",
+                  "});",
+                  "if (!pm.collectionVariables.get(\"adminToken\")) pm.execution.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S02 · Lấy token user-manager",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/tokens",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginPayload}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Điền managerEmail và managerPassword bằng tài khoản thử có vai trò user-manager. Runner dừng nếu bước đăng nhập này thất bại."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"loginPayload\", JSON.stringify({",
+                  "  grantType: \"password\",",
+                  "  email: pm.variables.get(\"managerEmail\"),",
+                  "  password: pm.variables.get(\"managerPassword\")",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Đăng nhập thành công và lưu Bearer token\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.tokenType).to.equal(\"Bearer\");",
+                  "  pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
+                  "  pm.collectionVariables.set(\"managerToken\", data.accessToken);",
+                  "});",
+                  "if (!pm.collectionVariables.get(\"managerToken\")) pm.execution.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S03 · Lấy token auditor",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/tokens",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginPayload}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Điền auditorEmail và auditorPassword bằng tài khoản thử có vai trò auditor. Runner dừng nếu bước đăng nhập này thất bại."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"loginPayload\", JSON.stringify({",
+                  "  grantType: \"password\",",
+                  "  email: pm.variables.get(\"auditorEmail\"),",
+                  "  password: pm.variables.get(\"auditorPassword\")",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Đăng nhập thành công và lưu Bearer token\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.tokenType).to.equal(\"Bearer\");",
+                  "  pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
+                  "  pm.collectionVariables.set(\"auditorToken\", data.accessToken);",
+                  "});",
+                  "if (!pm.collectionVariables.get(\"auditorToken\")) pm.execution.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S04 · Lấy token member",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/tokens",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginPayload}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Điền memberEmail và memberPassword bằng tài khoản thử có vai trò member. Runner dừng nếu bước đăng nhập này thất bại."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"loginPayload\", JSON.stringify({",
+                  "  grantType: \"password\",",
+                  "  email: pm.variables.get(\"memberEmail\"),",
+                  "  password: pm.variables.get(\"memberPassword\")",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Đăng nhập thành công và lưu Bearer token\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.tokenType).to.equal(\"Bearer\");",
+                  "  pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
+                  "  pm.collectionVariables.set(\"memberToken\", data.accessToken);",
+                  "});",
+                  "if (!pm.collectionVariables.get(\"memberToken\")) pm.execution.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S05 · Lấy ID của bốn vai trò mặc định",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{adminToken}}"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/roles?limit=100"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Tìm đủ bốn vai trò mặc định\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const roles = pm.response.json().data;",
+                  "  pm.expect(roles).to.be.an(\"array\");",
+                  "  for (const [code, key] of Object.entries({",
+                  "    \"super-admin\": \"superAdminRoleId\",",
+                  "    \"user-manager\": \"managerRoleId\",",
+                  "    \"auditor\": \"auditorRoleId\",",
+                  "    \"member\": \"memberRoleId\"",
+                  "  })) {",
+                  "    const role = roles.find(item => item.code === code);",
+                  "    pm.expect(role, code).to.be.an(\"object\");",
+                  "    pm.expect(role.id).to.match(/^[a-f0-9]{24}$/i);",
+                  "    pm.collectionVariables.set(key, role.id);",
+                  "  }",
+                  "});",
+                  "if (![\"superAdminRoleId\", \"managerRoleId\", \"auditorRoleId\", \"memberRoleId\"].every(key => pm.collectionVariables.get(key))) {",
+                  "  pm.execution.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S06 · Lấy ID tài khoản user-manager",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{managerToken}}"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Lưu ID của người dùng mang vai trò user-manager\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const me = pm.response.json();",
+                  "  pm.expect(me.roles.some(role => role.code === \"user-manager\")).to.equal(true);",
+                  "  pm.expect(me.id).to.match(/^[a-f0-9]{24}$/i);",
+                  "  pm.collectionVariables.set(\"managerId\", me.id);",
+                  "});",
+                  "if (!pm.collectionVariables.get(\"managerId\")) pm.execution.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S07 · Tạo tài khoản A riêng cho T15",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{adminToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/users",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{caseAEmail}}\",\n  \"fullName\": \"Nguyen Demo A\",\n  \"password\": \"{{casePassword}}\",\n  \"roleIds\": [\n    \"{{managerRoleId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "A là tài khoản phát sinh trong lần chạy. T15 gỡ vai trò của A, còn tài khoản user-manager dùng để chạy bộ test vẫn được dùng cho các ca khác."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Tạo tài khoản A có vai trò user-manager\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const user = pm.response.json();",
+                  "  pm.expect(user.email).to.equal(pm.variables.get(\"caseAEmail\"));",
+                  "  pm.expect(user.id).to.match(/^[a-f0-9]{24}$/i);",
+                  "  pm.expect(user.roles.some(role => role.id === pm.variables.get(\"managerRoleId\"))).to.equal(true);",
+                  "  pm.collectionVariables.set(\"caseAId\", user.id);",
+                  "});",
+                  "if (!pm.collectionVariables.get(\"caseAId\")) pm.execution.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 · Test cases bắt buộc T01–T19",
+      "item": [
+        {
+          "name": "T01 · Đọc danh sách khi thiếu token",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": "{{baseUrl}}/users"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test(\"Mã lỗi UNAUTHENTICATED\", function () {",
+                  "  pm.expect(pm.response.json().error.code).to.equal(\"UNAUTHENTICATED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T02 · member bị từ chối đọc danh sách",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{memberToken}}"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/users"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test(\"Mã lỗi FORBIDDEN\", function () {",
+                  "  pm.expect(pm.response.json().error.code).to.equal(\"FORBIDDEN\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T03 · auditor đọc trang 2 với limit 3",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{auditorToken}}"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/users?page=2&limit=3&sort=fullName"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"meta và số bản ghi khớp yêu cầu phân trang\", function () {",
+                  "  const result = pm.response.json();",
+                  "  pm.expect(result.data).to.be.an(\"array\");",
+                  "  pm.expect(result.meta.page).to.equal(2);",
+                  "  pm.expect(result.meta.limit).to.equal(3);",
+                  "  pm.expect(Number.isInteger(result.meta.totalItems)).to.equal(true);",
+                  "  pm.expect(result.meta.totalItems).to.be.at.least(1);",
+                  "  pm.expect(result.meta.totalPages).to.equal(Math.ceil(result.meta.totalItems / 3));",
+                  "  pm.expect(result.data.length).to.equal(Math.max(0, Math.min(3, result.meta.totalItems - 3)));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T04 · Lọc nguyen và trạng thái active",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{auditorToken}}"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/users?q=nguyen&status=active",
+            "description": "Tài khoản A được tạo với tên chứa Nguyen để phép kiểm thử luôn có ít nhất một bản ghi khớp."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Chỉ trả người dùng active khớp tên hoặc email\", function () {",
+                  "  const users = pm.response.json().data;",
+                  "  pm.expect(users).to.be.an(\"array\").and.not.empty;",
+                  "  for (const user of users) {",
+                  "    pm.expect(user.status).to.equal(\"active\");",
+                  "    const matches = [user.fullName, user.email].some(value => /nguyen/i.test(value));",
+                  "    pm.expect(matches, user.id).to.equal(true);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T05 · Từ chối limit vượt 100",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{auditorToken}}"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/users?limit=500"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test(\"Mã lỗi INVALID_QUERY_PARAMETER\", function () {",
+                  "  pm.expect(pm.response.json().error.code).to.equal(\"INVALID_QUERY_PARAMETER\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T06 · user-manager tạo người dùng hợp lệ",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{managerToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/users",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{caseTargetEmail}}\",\n  \"fullName\": \"RBAC Postman Target\",\n  \"phone\": \"+84912345678\",\n  \"password\": \"{{casePassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test(\"Tài nguyên tạo đúng, có Location và không lộ mật khẩu\", function () {",
+                  "  const user = pm.response.json();",
+                  "  pm.expect(user.id).to.match(/^[a-f0-9]{24}$/i);",
+                  "  pm.expect(user.email).to.equal(pm.variables.get(\"caseTargetEmail\"));",
+                  "  pm.expect(user).not.to.have.property(\"passwordHash\");",
+                  "  pm.expect(user).not.to.have.property(\"password\");",
+                  "  const location = pm.response.headers.get(\"Location\");",
+                  "  pm.expect(location).to.be.a(\"string\");",
+                  "  pm.expect(location.endsWith(\"/users/\" + user.id)).to.equal(true);",
+                  "  pm.collectionVariables.set(\"caseTargetId\", user.id);",
+                  "  pm.collectionVariables.set(\"caseTargetBeforePatch\", JSON.stringify(user));",
+                  "});",
+                  "if (!pm.collectionVariables.get(\"caseTargetId\")) pm.execution.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T07 · Từ chối tạo trùng email",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{managerToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/users",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{caseTargetEmail}}\",\n  \"fullName\": \"RBAC Postman Target\",\n  \"phone\": \"+84912345678\",\n  \"password\": \"{{casePassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", function () {",
+                  "  pm.response.to.have.status(409);",
+                  "});",
+                  "pm.test(\"Mã lỗi EMAIL_ALREADY_EXISTS\", function () {",
+                  "  pm.expect(pm.response.json().error.code).to.equal(\"EMAIL_ALREADY_EXISTS\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T08 · Từ chối mật khẩu yếu 123",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{managerToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/users",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"rbac-weak-{{caseRunId}}@example.test\",\n  \"fullName\": \"RBAC Postman Target\",\n  \"phone\": \"+84912345678\",\n  \"password\": \"123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test(\"Mã lỗi VALIDATION_ERROR\", function () {",
+                  "  pm.expect(pm.response.json().error.code).to.equal(\"VALIDATION_ERROR\");",
+                  "});",
+                  "pm.test(\"password có issue WEAK_PASSWORD\", function () {",
+                  "  const details = pm.response.json().error.details;",
+                  "  pm.expect(details).to.be.an(\"array\");",
+                  "  pm.expect(details.some(item => item.field === \"password\" && item.issue === \"WEAK_PASSWORD\")).to.equal(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T09 · user-manager tạo user kèm super-admin bị từ chối",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{managerToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/users",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"rbac-create-role-{{caseRunId}}@example.test\",\n  \"fullName\": \"RBAC Postman Target\",\n  \"phone\": \"+84912345678\",\n  \"password\": \"{{casePassword}}\",\n  \"roleIds\": [\n    \"{{superAdminRoleId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test(\"Mã lỗi PRIVILEGE_ESCALATION\", function () {",
+                  "  pm.expect(pm.response.json().error.code).to.equal(\"PRIVILEGE_ESCALATION\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T10 · PATCH chỉ thay đổi số điện thoại",
+          "request": {
+            "method": "PATCH",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{managerToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/users/{{caseTargetId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+84911222333\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "updatedAt có thể thay đổi khi lưu nên không so sánh với bản cũ."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Chỉ thay phone trong các trường nghiệp vụ\", function () {",
+                  "  const before = JSON.parse(pm.variables.get(\"caseTargetBeforePatch\"));",
+                  "  const updated = pm.response.json();",
+                  "  pm.expect(updated.phone).to.equal(\"+84911222333\");",
+                  "  for (const field of [\"id\", \"email\", \"fullName\", \"status\", \"roles\", \"createdAt\", \"lastLoginAt\"]) {",
+                  "    pm.expect(updated[field], field).to.deep.equal(before[field]);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T11 · PATCH từ chối trường roles",
+          "request": {
+            "method": "PATCH",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{managerToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/users/{{caseTargetId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roles\": [\n    \"{{memberRoleId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "FIELD_NOT_ALLOWED có thể nằm trong error.code hoặc error.details[].issue của trường roles."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test(\"FIELD_NOT_ALLOWED cho trường roles\", function () {",
+                  "  const error = pm.response.json().error;",
+                  "  const details = error.details || [];",
+                  "  const reported = error.code === \"FIELD_NOT_ALLOWED\" ||",
+                  "    details.some(item => item.field === \"roles\" && item.issue === \"FIELD_NOT_ALLOWED\");",
+                  "  pm.expect(reported).to.equal(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T12 · user-manager không tự khóa",
+          "request": {
+            "method": "PATCH",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{managerToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/users/{{managerId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"locked\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test(\"Mã lỗi SELF_ACTION_FORBIDDEN\", function () {",
+                  "  pm.expect(pm.response.json().error.code).to.equal(\"SELF_ACTION_FORBIDDEN\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T13 · Gán auditor hai lần vẫn chỉ có một vai trò",
+          "item": [
+            {
+              "name": "T13a · PUT auditor lần 1",
+              "request": {
+                "method": "PUT",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "type": "string",
+                      "value": "{{managerToken}}"
+                    }
+                  ]
+                },
+                "header": [],
+                "url": "{{baseUrl}}/users/{{caseTargetId}}/roles/{{auditorRoleId}}"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 204\", function () {",
+                      "  pm.response.to.have.status(204);",
+                      "});",
+                      "pm.test(\"Phản hồi không có body\", function () {",
+                      "  pm.expect(pm.response.text()).to.equal(\"\");",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "T13b · PUT auditor lần 2",
+              "request": {
+                "method": "PUT",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "type": "string",
+                      "value": "{{managerToken}}"
+                    }
+                  ]
+                },
+                "header": [],
+                "url": "{{baseUrl}}/users/{{caseTargetId}}/roles/{{auditorRoleId}}"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 204\", function () {",
+                      "  pm.response.to.have.status(204);",
+                      "});",
+                      "pm.test(\"Phản hồi không có body\", function () {",
+                      "  pm.expect(pm.response.text()).to.equal(\"\");",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "T13c · Kiểm tra không có auditor trùng",
+              "request": {
+                "method": "GET",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "type": "string",
+                      "value": "{{managerToken}}"
+                    }
+                  ]
+                },
+                "header": [],
+                "url": "{{baseUrl}}/users/{{caseTargetId}}/roles"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "pm.test(\"Chỉ có một vai trò auditor và meta khớp\", function () {",
+                      "  const result = pm.response.json();",
+                      "  pm.expect(result.data).to.be.an(\"array\");",
+                      "  pm.expect(result.meta.totalItems).to.equal(result.data.length);",
+                      "  const matches = result.data.filter(role => role.id === pm.variables.get(\"auditorRoleId\"));",
+                      "  pm.expect(matches).to.have.lengthOf(1);",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "T14 · user-manager không được gán super-admin",
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{managerToken}}"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/users/{{caseTargetId}}/roles/{{superAdminRoleId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test(\"Mã lỗi PRIVILEGE_ESCALATION\", function () {",
+                  "  pm.expect(pm.response.json().error.code).to.equal(\"PRIVILEGE_ESCALATION\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T15 · Gỡ vai trò có hiệu lực ngay với token cũ",
+          "description": "T15b và T15d dùng cùng caseAToken. Không đăng nhập lại A sau khi gỡ quyền.",
+          "item": [
+            {
+              "name": "T15a · Đăng nhập A trước khi gỡ vai trò",
+              "request": {
+                "method": "POST",
+                "auth": {
+                  "type": "noauth"
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/auth/tokens",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{{loginPayload}}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.variables.set(\"loginPayload\", JSON.stringify({",
+                      "  grantType: \"password\",",
+                      "  email: pm.variables.get(\"caseAEmail\"),",
+                      "  password: pm.variables.get(\"casePassword\")",
+                      "}));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Đăng nhập thành công và lưu Bearer token\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "  const data = pm.response.json();",
+                      "  pm.expect(data.tokenType).to.equal(\"Bearer\");",
+                      "  pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
+                      "  pm.collectionVariables.set(\"caseAToken\", data.accessToken);",
+                      "});",
+                      "if (!pm.collectionVariables.get(\"caseAToken\")) pm.execution.setNextRequest(null);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "T15b · A đọc được danh sách trước khi gỡ",
+              "request": {
+                "method": "GET",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "type": "string",
+                      "value": "{{caseAToken}}"
+                    }
+                  ]
+                },
+                "header": [],
+                "url": "{{baseUrl}}/users"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "T15c · Super-admin gỡ user-manager của A",
+              "request": {
+                "method": "DELETE",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "type": "string",
+                      "value": "{{adminToken}}"
+                    }
+                  ]
+                },
+                "header": [],
+                "url": "{{baseUrl}}/users/{{caseAId}}/roles/{{managerRoleId}}"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 204\", function () {",
+                      "  pm.response.to.have.status(204);",
+                      "});",
+                      "pm.test(\"Phản hồi không có body\", function () {",
+                      "  pm.expect(pm.response.text()).to.equal(\"\");",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "T15d · A dùng lại token cũ và nhận 403",
+              "request": {
+                "method": "GET",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "type": "string",
+                      "value": "{{caseAToken}}"
+                    }
+                  ]
+                },
+                "header": [],
+                "url": "{{baseUrl}}/users"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 403\", function () {",
+                      "  pm.response.to.have.status(403);",
+                      "});",
+                      "pm.test(\"Mã lỗi FORBIDDEN\", function () {",
+                      "  pm.expect(pm.response.json().error.code).to.equal(\"FORBIDDEN\");",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "T16 · user-manager không được xóa người dùng",
+          "request": {
+            "method": "DELETE",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{managerToken}}"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/users/{{caseTargetId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test(\"Mã lỗi FORBIDDEN\", function () {",
+                  "  pm.expect(pm.response.json().error.code).to.equal(\"FORBIDDEN\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T17 · Xóa mềm và xác nhận không thể truy cập",
+          "item": [
+            {
+              "name": "T17a · Super-admin xóa mềm người dùng ca T06",
+              "request": {
+                "method": "DELETE",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "type": "string",
+                      "value": "{{adminToken}}"
+                    }
+                  ]
+                },
+                "header": [],
+                "url": "{{baseUrl}}/users/{{caseTargetId}}"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 204\", function () {",
+                      "  pm.response.to.have.status(204);",
+                      "});",
+                      "pm.test(\"Phản hồi không có body\", function () {",
+                      "  pm.expect(pm.response.text()).to.equal(\"\");",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "T17b · GET người dùng đã xóa trả 404",
+              "request": {
+                "method": "GET",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "type": "string",
+                      "value": "{{adminToken}}"
+                    }
+                  ]
+                },
+                "header": [],
+                "url": "{{baseUrl}}/users/{{caseTargetId}}"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 404\", function () {",
+                      "  pm.response.to.have.status(404);",
+                      "});",
+                      "pm.test(\"Mã lỗi USER_NOT_FOUND\", function () {",
+                      "  pm.expect(pm.response.json().error.code).to.equal(\"USER_NOT_FOUND\");",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "T17c · Người dùng đã xóa đăng nhập trả 401",
+              "request": {
+                "method": "POST",
+                "auth": {
+                  "type": "noauth"
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/auth/tokens",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{{loginPayload}}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.variables.set(\"loginPayload\", JSON.stringify({",
+                      "  grantType: \"password\",",
+                      "  email: pm.variables.get(\"caseTargetEmail\"),",
+                      "  password: pm.variables.get(\"casePassword\")",
+                      "}));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 401\", function () {",
+                      "  pm.response.to.have.status(401);",
+                      "});",
+                      "pm.test(\"Mã lỗi INVALID_CREDENTIALS\", function () {",
+                      "  pm.expect(pm.response.json().error.code).to.equal(\"INVALID_CREDENTIALS\");",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "T18 · ID abc trả 404 USER_NOT_FOUND",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{adminToken}}"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/users/abc"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "});",
+                  "pm.test(\"Mã lỗi USER_NOT_FOUND\", function () {",
+                  "  pm.expect(pm.response.json().error.code).to.equal(\"USER_NOT_FOUND\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T19 · Super-admin tạo vai trò trùng mã",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{adminToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/roles",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"member\",\n  \"name\": \"Vai trò trùng\",\n  \"description\": \"Dữ liệu kiểm thử\",\n  \"permissions\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", function () {",
+                  "  pm.response.to.have.status(409);",
+                  "});",
+                  "pm.test(\"Mã lỗi ROLE_CODE_EXISTS\", function () {",
+                  "  pm.expect(pm.response.json().error.code).to.equal(\"ROLE_CODE_EXISTS\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 · Dọn dữ liệu thử",
+      "item": [
+        {
+          "name": "D01 · Xóa mềm tài khoản A",
+          "request": {
+            "method": "DELETE",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{adminToken}}"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/users/{{caseAId}}",
+            "description": "Chỉ xóa tài khoản A do bước S07 tạo trong lần chạy này."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", function () {",
+                  "  pm.response.to.have.status(204);",
+                  "});",
+                  "pm.test(\"Phản hồi không có body\", function () {",
+                  "  pm.expect(pm.response.text()).to.equal(\"\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 · Checklist giao diện UI01–UI06",
+      "description": "# Kiểm thử giao diện trên trình duyệt\n\nMở giao diện với backend test. Dùng DevTools → Network để đối chiếu status, response body và thứ tự các API. Các bước dưới đây thực hiện thủ công.\n\n| ID | Cách thử | Kỳ vọng |\n| --- | --- | --- |\n| UI01 · 400 | Trong form tạo người dùng, gửi họ tên dài 101 ký tự nếu form cho phép để server trả lỗi trường fullName. Với lỗi 400 chung, dùng mock test trả body có error.message và bỏ details. | Nếu có details, hiện lỗi dưới đúng ô. Với lỗi chung, hiện thông báo đỏ. |\n| UI02 · 401 sau đăng nhập | Đăng nhập rồi xóa mục rbac_token trong Session Storage khi trang vẫn mở. Thao tác đổi tab hoặc lọc danh sách để phát sinh request cần xác thực. | Axios interceptor xóa token, đưa về form đăng nhập và báo “Phiên đăng nhập đã hết hạn”. Kiểm tra Session Storage và response 401. |\n| UI03 · 403 | Mở giao diện bằng tài khoản A trước khi chạy T15c. Gỡ vai trò user-manager của A bằng Postman, rồi tìm kiếm hoặc đổi bộ lọc ở tab Người dùng đang mở. | Hiện thông báo đỏ theo error.message của server. Network có GET /me sau response 403 để đồng bộ quyền và cập nhật tab. |\n| UI04 · 404 | Mở danh sách người dùng ở giao diện. Xóa mềm một người dùng thử qua Postman, rồi bấm Khóa hoặc Sửa tài khoản đó ở bảng đang mở. | Hiện thông báo và tải lại danh sách. Người dùng vừa bị xóa biến mất khỏi bảng. |\n| UI05 · 409 | Tạo người dùng bằng email đã có hoặc thử xóa một vai trò đang được gán cho người dùng thử. | Hiện thông báo đỏ với thông điệp của server về xung đột. |\n| UI06 · Mạng / CORS / timeout | Bật Offline trong Network sau khi trang đã tải và thao tác gọi API. Với CORS hoặc timeout, dùng môi trường test trả thiếu header CORS hoặc phản hồi chậm hơn 10 giây. | Hiện thông báo “Không kết nối được máy chủ…” cho lỗi kết nối, mạng, CORS hoặc timeout theo đề bài. |\n\nVới UI03, chạy các bước T15 theo từng request và kiểm tra giao diện trước bước dọn A. Với UI04 và UI05, dùng bản ghi thử riêng.",
+      "item": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3001/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "adminEmail",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "adminPassword",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "managerEmail",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "managerPassword",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "auditorEmail",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "auditorPassword",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "memberEmail",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "memberPassword",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "adminToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "managerToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "auditorToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "memberToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "managerId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "superAdminRoleId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "managerRoleId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "auditorRoleId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "memberRoleId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "caseRunId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "caseTargetEmail",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "caseAEmail",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "casePassword",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "caseAId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "caseAToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "caseTargetId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "caseTargetBeforePatch",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}
