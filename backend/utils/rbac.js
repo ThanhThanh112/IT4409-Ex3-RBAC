@@ -2,8 +2,7 @@ const Role = require("../models/Role");
 const User = require("../models/User");
 
 // Những quyền trong danh sách mà người gọi KHÔNG có (dùng chống leo thang đặc quyền)
-const missingPermissions = (codes, myPermissions) =>
-  [...new Set(codes)].filter((c) => !myPermissions.has(c));
+const missingPermissions = (codes, myPermissions) => [...new Set(codes)].filter((c) => !myPermissions.has(c));
 
 // user có phải super-admin active cuối cùng không
 async function isLastSuperAdmin(user) {

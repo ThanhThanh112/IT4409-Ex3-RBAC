@@ -2,7 +2,6 @@ require("dotenv").config();
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
-const path = require("node:path");
 const { fail, detail } = require("./utils/http");
 
 const app = express();
@@ -24,8 +23,6 @@ app.use("/api/v1/users", require("./routes/users"));
 app.use("/api/v1/roles", require("./routes/roles"));
 app.use("/api/v1/permissions", require("./routes/permissions"));
 
-app.use(express.static(path.join(__dirname, "..", "frontend")));
-
 // 404 cho endpoint không tồn tại
 app.use((req, res) => fail(res, 404, "ENDPOINT_NOT_FOUND", `Không có endpoint ${req.method} ${req.path}.`));
 
@@ -39,9 +36,8 @@ app.use((err, req, res, next) => {
     return fail(res, 400, "VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ.", details);
   }
   if (err.code === 11000) {
-    const field = Object.keys(err.keyPattern ?? {})[0];
-    if (field === "email") return fail(res, 409, "EMAIL_ALREADY_EXISTS", "Email đã tồn tại.");
-    if (field === "code") return fail(res, 409, "ROLE_CODE_EXISTS", "Mã role đã tồn tại.");
+    if (err.keyPattern?.email) return fail(res, 409, "EMAIL_ALREADY_EXISTS", "Email đã tồn tại.");
+    if (err.keyPattern?.code) return fail(res, 409, "ROLE_CODE_EXISTS", "Mã role đã tồn tại.");
     return fail(res, 409, "CONFLICT", "Dữ liệu bị trùng.");
   }
   console.error(err); // chi tiết chỉ ghi log phía server
@@ -49,16 +45,13 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = Number(process.env.PORT || 3001);
-
-async function startServer() {
-  try {
-    await mongoose.connect(process.env.MONGODB_URI);
+mongoose
+  .connect(process.env.MONGODB_URI)
+  .then(() => {
     console.log("Connected to MongoDB");
     app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
-  } catch (err) {
+  })
+  .catch((err) => {
     console.error("MongoDB Error:", err.message);
     process.exit(1);
-  }
-}
-
-startServer();
+  });

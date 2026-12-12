@@ -19,7 +19,7 @@ const PERMISSIONS = [
 ].map(([code, description]) => ({ code, resource: code.split(":")[0], action: code.split(":")[1], description }));
 
 const ROLES = [
-    { code: "super-admin", name: "Quản trị viên tối cao", isSystem: true, permissions: PERMISSIONS.map((p) => p.code) },
+  { code: "super-admin", name: "Quản trị viên tối cao", isSystem: true, permissions: PERMISSIONS.map((p) => p.code) },
   { code: "user-manager", name: "Quản lý người dùng", isSystem: true, permissions: ["users:read", "users:create", "users:update", "roles:read", "roles:assign", "permissions:read"] },
   { code: "auditor", name: "Kiểm toán viên", isSystem: true, permissions: ["users:read", "roles:read", "permissions:read"] },
   { code: "member", name: "Thành viên", isSystem: true, permissions: [] },
@@ -38,9 +38,11 @@ const USERS = [
   await mongoose.connect(process.env.MONGODB_URI);
   await Promise.all([Permission.deleteMany({}), Role.deleteMany({}), User.deleteMany({})]);
   await Promise.all([Permission.init(), Role.init(), User.init()]); // tạo unique index
+
   await Permission.insertMany(PERMISSIONS);
   const roles = await Role.insertMany(ROLES);
   const roleId = Object.fromEntries(roles.map((r) => [r.code, r._id]));
+
   for (const u of USERS) {
     await User.create({
       email: u.email, fullName: u.fullName, phone: u.phone ?? null,
@@ -50,8 +52,4 @@ const USERS = [
   }
   console.log(`Đã tạo ${PERMISSIONS.length} quyền, ${roles.length} role, ${USERS.length} người dùng.`);
   await mongoose.disconnect();
-})().catch(async (err) => {
-  console.error(err);
-  await mongoose.disconnect();
-  process.exit(1);
-});
+})();

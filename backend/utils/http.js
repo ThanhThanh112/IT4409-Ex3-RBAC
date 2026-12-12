@@ -33,7 +33,6 @@ function parsePaging(query, details) {
 // sort=-createdAt,fullName -> { createdAt: -1, fullName: 1 }
 function parseSort(raw, allowed, details) {
   const sort = {};
-  if (!raw) return sort;
   for (const part of String(raw).split(",").map((s) => s.trim()).filter(Boolean)) {
     const field = part.replace(/^-/, "");
     if (!allowed.includes(field)) {
@@ -75,7 +74,7 @@ function userView(u) {
 function roleView(r, userCount) {
   return {
     id: String(r._id), code: r.code, name: r.name, description: r.description,
-    isSystem: r.isSystem, permissions: [...(r.permissions || [])], userCount,
+    isSystem: r.isSystem, permissions: [...r.permissions], userCount,
     createdAt: r.createdAt, updatedAt: r.updatedAt,
   };
 }
