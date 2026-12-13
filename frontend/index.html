@@ -114,7 +114,9 @@
       window.dispatchEvent(new CustomEvent("auth:expired", { detail: err.status === 403 ? err.message : null }));
     }
 
-    const api = axios.create({ baseURL: API_BASE, timeout: 10000 });
+    const useRenderApi = window.location.hostname.endsWith(".onrender.com") &&
+      API_BASE === "http://localhost:3001/api/v1";
+    const api = axios.create({ baseURL: useRenderApi ? "/api/v1" : API_BASE, timeout: 10000 });
 
     // Không gửi access token khi đăng nhập hoặc làm mới phiên.
     api.interceptors.request.use((config) => {
