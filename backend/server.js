@@ -12,13 +12,13 @@ app.use(cors({
   origin: (origin, cb) => cb(null, !origin || allowed.includes(origin)),
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
   allowedHeaders: ["Authorization", "Content-Type"],
-  exposedHeaders: ["Location"],
+  exposedHeaders: ["Location", "Retry-After"],
 }));
 
 app.use(express.json({ limit: "100kb" }));
 
 // Routes
-app.use("/api/v1", require("./routes/auth")); // /auth/tokens, /me
+app.use("/api/v1", require("./routes/auth")); 
 app.use("/api/v1/users", require("./routes/users"));
 app.use("/api/v1/roles", require("./routes/roles"));
 app.use("/api/v1/permissions", require("./routes/permissions"));
@@ -44,14 +44,18 @@ app.use((err, req, res, next) => {
   fail(res, 500, "INTERNAL_ERROR", "Đã có lỗi phía server. Vui lòng thử lại sau.");
 });
 
-const PORT = Number(process.env.PORT || 3001);
-mongoose
-  .connect(process.env.MONGODB_URI)
-  .then(() => {
-    console.log("Connected to MongoDB");
-    app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
-  })
-  .catch((err) => {
+async function start() {
+  const PORT = Number(process.env.PORT || 3001);
+  await mongoose.connect(process.env.MONGODB_URI);
+  console.log("Connected to MongoDB");
+  app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
+}
+
+if (require.main === module) {
+  start().catch((err) => {
     console.error("MongoDB Error:", err.message);
     process.exit(1);
   });
+}
+
+module.exports = app;

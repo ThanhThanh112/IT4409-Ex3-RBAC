@@ -4,6 +4,7 @@ const User = require("../models/User");
 const Permission = require("../models/Permission");
 const { authenticate, requirePermission } = require("../middleware/auth");
 const { missingPermissions } = require("../utils/rbac");
+const { listUsers } = require("../utils/users");
 const {
   fail, detail, notAllowedFields, isObjectId, parsePaging, parseSort,
   escapeRegex, pageMeta, roleView
@@ -108,6 +109,8 @@ router.delete("/:roleId", authenticate, requirePermission("roles:delete"), loadR
   await req.role.deleteOne();
   res.status(204).end();
 });
+
+router.get("/:roleId/users", authenticate, requirePermission("roles:read", "users:read"), loadRole, listUsers);
 
 router.get("/:roleId/permissions", authenticate, requirePermission("roles:read"), loadRole, async (req, res) => {
   const items = await Permission.find({ code: { $in: req.role.permissions } }).sort({ resource: 1, code: 1 });

@@ -1,5 +1,7 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
+const Session = require("../models/Session");
+const { hashToken } = require("../utils/tokens");
 const { fail } = require("../utils/http");
 
 // Xác thực: đọc Bearer token, kiểm tra chữ ký, nạp user và quyền hiệu lực
@@ -16,12 +18,19 @@ async function authenticate(req, res, next) {
       : fail(res, 401, "INVALID_TOKEN", "Access token không hợp lệ.");
   }
 
-  const user = await User.findById(payload.sub).populate("roles");
-  if (!user || user.status !== "active") return fail(res, 401, "INVALID_TOKEN", "Phiên đăng nhập không còn hiệu lực.");
+  // MongoDB dọn bản ghi TTL theo đợt, nên vẫn phải kiểm tra expiresAt.
+  const [session, user] = await Promise.all([
+    Session.exists({ user: payload.sub, accessHash: hashToken(match[1]), expiresAt: { $gt: new Date() } }),
+    User.findById(payload.sub).populate("roles"),
+  ]);
+  if (!session || !user || user.status === "deleted")
+    return fail(res, 401, "INVALID_TOKEN", "Phiên đăng nhập không còn hiệu lực.");
+  if (user.status === "locked") return fail(res, 403, "ACCOUNT_LOCKED", "Tài khoản đã bị khóa.");
 
   // Quyền hiệu lực = HỢP các permission của mọi role, tra lại ở MỖI request (BR-07)
+  req.sessionId = session._id;
   req.user = user;
-  req.permissions = new Set(user.roles.flatMap((r) => r.permissions ));
+  req.permissions = new Set(user.roles.flatMap((r) => r.permissions));
   next();
 }
 

@@ -4,8 +4,8 @@ const User = require("../models/User");
 const Role = require("../models/Role");
 const { authenticate, requirePermission } = require("../middleware/auth");
 const { missingPermissions, isLastSuperAdmin } = require("../utils/rbac");
-const { fail, detail, notAllowedFields, isObjectId, parsePaging, parseSort,
-  escapeRegex, pageMeta, userView, roleSummary } = require("../utils/http");
+const { fail, detail, notAllowedFields, isObjectId, userView, roleSummary } = require("../utils/http");
+const { checkPassword, checkProfileFields, listUsers } = require("../utils/users");
 
 const router = express.Router();
 router.use(authenticate); // mọi endpoint dưới đây đều cần đăng nhập
@@ -30,40 +30,13 @@ async function loadRole(req, res, next) {
   next();
 }
 
-router.get("/", requirePermission("users:read"), async (req, res) => {
-  const q = req.query;
-  const details = [];
-  const { page, limit } = parsePaging(q, details);
-  const sort = parseSort(q.sort || "-createdAt", ["fullName", "email", "createdAt", "lastLoginAt"], details);
-  if (q.status && !["active", "locked"].includes(q.status)) details.push(detail("status", "INVALID_VALUE", "status phải là active hoặc locked."));
-  if (q.roleId !== undefined && !isObjectId(q.roleId))
-    details.push(detail("roleId", "INVALID_VALUE", "roleId không hợp lệ."));
-  if (q.q !== undefined && (typeof q.q !== "string" || q.q.trim().length < 2))
-    details.push(detail("q", "INVALID_VALUE", "q phải có tối thiểu 2 ký tự."));
-  if (details.length) return fail(res, 400, "INVALID_QUERY_PARAMETER", "Tham số truy vấn không hợp lệ.", details);
-
-  const filter = { status: q.status || { $ne: "deleted" } };
-  if (q.roleId) filter.roles = q.roleId; // mảng chứa phần tử roleId
-  if (q.q) {
-    const re = { $regex: escapeRegex(String(q.q).trim()), $options: "i" };
-    filter.$or = [{ fullName: re }, { email: re }];
-  }
-
-  const [items, totalItems] = await Promise.all([
-    User.find(filter).sort({ ...sort, _id: 1 }).skip((page - 1) * limit).limit(limit).populate("roles"),
-    User.countDocuments(filter),
-  ]);
-  res.json({ data: items.map(userView), meta: pageMeta(page, limit, totalItems) });
-});
-
-const PASSWORD_RE = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+router.get("/", requirePermission("users:read"), listUsers);
 
 router.post("/", requirePermission("users:create"), async (req, res) => {
   const body = req.body || {};
   // 1. Allow-list: chỉ nhận các trường này
   const details = notAllowedFields(body, ["email", "fullName", "phone", "password", "roleIds"]);
-  if (!body.password) details.push(detail("password", "REQUIRED", "Mật khẩu không được để trống."));
-  else if (!PASSWORD_RE.test(body.password)) details.push(detail("password", "WEAK_PASSWORD", "Mật khẩu tối thiểu 8 ký tự, có chữ hoa, chữ số và ký tự đặc biệt."));
+  checkPassword(body.password, "password", details);
   if (body.roleIds !== undefined && (!Array.isArray(body.roleIds) || !body.roleIds.every((id) => isObjectId(id))))
     details.push(detail("roleIds", "INVALID_VALUE", "roleIds phải là mảng ObjectId hợp lệ."));
   if (details.length) return fail(res, 400, "VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ.", details);
@@ -106,14 +79,7 @@ router.patch("/:userId", requirePermission("users:update"), loadUser, async (req
   const notAllowed = notAllowedFields(body, ["fullName", "phone", "email", "status"]);
   if (notAllowed.length) return fail(res, 400, "FIELD_NOT_ALLOWED", "Có trường không được phép cập nhật.", notAllowed);
   const details = [];
-  if ("email" in body && typeof body.email !== "string")
-    details.push(detail("email", "INVALID_TYPE", "Email phải là chuỗi."));
-  if ("fullName" in body && typeof body.fullName !== "string")
-    details.push(detail("fullName", "INVALID_TYPE", "Họ tên phải là chuỗi."));
-  if (body.phone != null && typeof body.phone !== "string")
-    details.push(detail("phone", "INVALID_TYPE", "Số điện thoại phải là chuỗi hoặc null."));
-  if (body.phone === "")
-    details.push(detail("phone", "INVALID_VALUE", "Hãy dùng null nếu không có số điện thoại."));
+  checkProfileFields(body, details);
   if ("status" in body && !["active", "locked"].includes(body.status))
     details.push(detail("status", "INVALID_VALUE", "status phải là active hoặc locked."));
   if (details.length) return fail(res, 400, "VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ.", details);
@@ -146,6 +112,16 @@ router.delete("/:userId", requirePermission("users:delete"), loadUser, async (re
 
 router.get("/:userId/roles", requirePermission("users:read"), loadUser, (req, res) => {
   const data = req.target.roles.map(roleSummary);
+  res.json({ data, meta: { totalItems: data.length } });
+});
+
+router.get("/:userId/permissions", requirePermission("users:read", "roles:read"), loadUser, (req, res) => {
+  const roles = req.target.roles;
+  const codes = new Set(roles.flatMap((r) => r.permissions));
+  const data = [...codes].sort().map((code) => ({
+    code,
+    roles: roles.filter((r) => r.permissions.includes(code)).map(roleSummary),
+  }));
   res.json({ data, meta: { totalItems: data.length } });
 });
 
